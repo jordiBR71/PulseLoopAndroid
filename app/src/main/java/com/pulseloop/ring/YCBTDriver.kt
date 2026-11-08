@@ -109,7 +109,7 @@ class YCBTDriver(
     }
 
     private companion object {
-        const val ACTIVITY_POLL_MS = 2 * 60 * 1000L
+        const val ACTIVITY_POLL_MS = 15 * 60 * 1000L
     }
 
     override fun ingest(data: ByteArray, from: String): List<RingDecodedEvent> {
