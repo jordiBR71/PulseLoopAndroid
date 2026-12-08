@@ -227,6 +227,7 @@ fun ActivityScreen(
         }
 
         item { WeeklyGoalCard(state, days, onTap = { goalsOpen = true }) }
+        item { WeeklyTrainingCard() }
         // The blocks behind today's total, each removable (issue #70). Under the summary rather
         // than beside it: it answers "why is that number wrong", which is a question you only ask
         // after reading the number.
@@ -887,3 +888,89 @@ private fun ActivityRecordsCard(
 
 /** How many activity records the list shows before asking (issue #70). */
 private const val ACTIVITY_RECORDS_PAGE_SIZE = 50
+
+
+/** This week's workouts against last week's: count, active minutes and time in each heart-rate zone. */
+@Composable
+private fun WeeklyTrainingCard() {
+    val context = LocalContext.current
+    var weeks by remember { mutableStateOf<Pair<com.pulseloop.service.WeekTraining, com.pulseloop.service.WeekTraining>?>(null) }
+    LaunchedEffect(Unit) {
+        weeks = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.pulseloop.service.WeeklyTrainingSummary.load(com.pulseloop.data.PulseLoopDatabase.getInstance(context))
+        }
+    }
+    val (thisWeek, lastWeek) = weeks ?: return
+    val shape = RoundedCornerShape(20.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(PulseColors.card)
+            .border(1.dp, PulseColors.borderSubtle, shape)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "RESUMEN DE LA SEMANA",
+            fontSize = 11.sp, fontWeight = FontWeight.Medium,
+            letterSpacing = 1.4.sp, color = PulseColors.textMuted,
+        )
+        if (thisWeek.workouts == 0 && lastWeek.workouts == 0) {
+            Text("Aún no hay entrenamientos esta semana ni la anterior.", fontSize = 13.sp, color = PulseColors.textSecondary)
+            return@Column
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+            WeeklyStat("${thisWeek.workouts}", "entrenos", thisWeek.workouts - lastWeek.workouts, "")
+            WeeklyStat("${thisWeek.activeMinutes}", "minutos", thisWeek.activeMinutes - lastWeek.activeMinutes, " min")
+            thisWeek.avgHeartRate?.let { WeeklyStat("$it", "pulso medio", null, "") }
+        }
+        val total = thisWeek.zoneMinutes.values.sum()
+        if (total >= 1.0) {
+            Text("Tiempo en cada zona", fontSize = 12.sp, color = PulseColors.textMuted)
+            com.pulseloop.service.HeartRateZones.Zone.values().reversed().forEach { zone ->
+                val minutes = thisWeek.zoneMinutes[zone] ?: 0.0
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        com.pulseloop.service.HeartRateZones.spanishLabel(zone).replaceFirstChar { it.uppercase() },
+                        fontSize = 12.sp, color = PulseColors.textSecondary, modifier = Modifier.width(110.dp),
+                    )
+                    Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(PulseColors.cardSoft)) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth((minutes / total).toFloat().coerceIn(0f, 1f))
+                                .height(8.dp)
+                                .background(weeklyZoneColor(zone)),
+                        )
+                    }
+                    Text("${minutes.toInt()} min", fontSize = 12.sp, color = PulseColors.textSecondary, modifier = Modifier.padding(start = 8.dp).width(56.dp))
+                }
+            }
+        }
+        Text("Comparado con la semana pasada", fontSize = 11.sp, color = PulseColors.textMuted)
+    }
+}
+
+@Composable
+private fun WeeklyStat(value: String, label: String, delta: Int?, unit: String) {
+    Column {
+        Text(value, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = PulseColors.textPrimary)
+        Text(label, fontSize = 11.sp, color = PulseColors.textMuted)
+        if (delta != null) {
+            val sign = if (delta > 0) "+" else ""
+            Text(
+                "$sign$delta$unit",
+                fontSize = 11.sp,
+                color = if (delta >= 0) PulseColors.steps else PulseColors.heartRate,
+            )
+        }
+    }
+}
+
+private fun weeklyZoneColor(zone: com.pulseloop.service.HeartRateZones.Zone): Color = when (zone) {
+    com.pulseloop.service.HeartRateZones.Zone.REST -> Color(0xFF6F7A8C)
+    com.pulseloop.service.HeartRateZones.Zone.FAT_BURN -> Color(0xFF4CAF50)
+    com.pulseloop.service.HeartRateZones.Zone.CARDIO -> Color(0xFFFFC107)
+    com.pulseloop.service.HeartRateZones.Zone.PEAK -> Color(0xFFFF9800)
+    com.pulseloop.service.HeartRateZones.Zone.MAX -> Color(0xFFF44336)
+}

@@ -81,7 +81,15 @@ class ScheduledSpo2Worker(
                 intervalMinutes(PulseLoopDatabase.getInstance(context))
             } ?: run { wm.cancelUniqueWork(WORK_NAME); return }
             val now = ZonedDateTime.now()
-            val delayMs = Duration.between(now, ScheduledSpo2Slots.nextSlot(now, appInterval, ringInterval)).toMillis()
+            var slot = ScheduledSpo2Slots.nextSlot(now, appInterval, ringInterval)
+            if (ScheduledSpo2Prefs(context).nightOnly) {
+                // Skip daytime slots: walk the grid forward to the next one inside the night.
+                var guard = 0
+                while (!ScheduledSpo2Prefs.isNightHour(slot.hour) && guard++ < 48) {
+                    slot = ScheduledSpo2Slots.nextSlot(slot.plusSeconds(1), appInterval, ringInterval)
+                }
+            }
+            val delayMs = Duration.between(now, slot).toMillis()
             val request = OneTimeWorkRequestBuilder<ScheduledSpo2Worker>()
                 .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
                 .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
@@ -133,6 +141,10 @@ class ScheduledSpo2Worker(
         try {
             val ringInterval = intervalMinutes(db) ?: return Result.success()
             if (!ScheduledSpo2Prefs.isSupported(db.deviceDao().currentReal())) return Result.success()
+            if (ScheduledSpo2Prefs(applicationContext).nightOnly &&
+                !ScheduledSpo2Prefs.isNightHour(ZonedDateTime.now().hour)) {
+                return Result.success()
+            }
             if (!ScheduledSpo2Slots.isClear(ZonedDateTime.now(), ringInterval)) {
                 Log.i(TAG, "Skipped: too close to the ring's own reading")
                 return Result.success()

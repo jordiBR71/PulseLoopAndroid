@@ -135,6 +135,17 @@
         <!-- Home-screen widgets (iOS #44): three Glance app widgets + the shared configure
              activity for the two configurable ones. -->
         <receiver
+            android:name=".widgets.PulseRingWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_ring_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ring_info" />
+        </receiver>
+        <receiver
             android:name=".widgets.PulseActivityWidgetReceiver"
             android:exported="true"
             android:label="@string/widget_activity_label">

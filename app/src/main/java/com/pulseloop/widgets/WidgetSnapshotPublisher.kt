@@ -128,6 +128,7 @@ object WidgetSnapshotPublisher {
             PulseActivityWidget().updateAll(context)
             PulseMetricWidget().updateAll(context)
             PulseDualMetricWidget().updateAll(context)
+            PulseRingWidget().updateAll(context)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to update widgets", e)
         }

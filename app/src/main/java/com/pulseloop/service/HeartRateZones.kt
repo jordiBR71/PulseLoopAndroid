@@ -18,12 +18,52 @@ object HeartRateZones {
     fun zoneFor(bpm: Int, age: Int = 30): Zone {
         val max = maxHR(age)
         val pct = (bpm * 100) / max
-        return when {
-            pct < 60 -> Zone.REST
-            pct < 70 -> Zone.FAT_BURN
-            pct < 80 -> Zone.CARDIO
-            pct < 90 -> Zone.PEAK
-            else -> Zone.MAX
+        return zoneForPercent(pct)
+    }
+
+    private fun zoneForPercent(pct: Int): Zone = when {
+        pct < 60 -> Zone.REST
+        pct < 70 -> Zone.FAT_BURN
+        pct < 80 -> Zone.CARDIO
+        pct < 90 -> Zone.PEAK
+        else -> Zone.MAX
+    }
+
+    /** Spanish name of a zone, for voice prompts and the weekly summary. */
+    fun spanishLabel(zone: Zone): String = when (zone) {
+        Zone.REST -> "reposo"
+        Zone.FAT_BURN -> "quema de grasa"
+        Zone.CARDIO -> "cardio"
+        Zone.PEAK -> "intensa"
+        Zone.MAX -> "máxima"
+    }
+
+    /**
+     * Zones fitted to one person: max HR from age with Tanaka's formula (208 − 0.7 × age), which
+     * fits people over 40 better than 220 − age, and, when a resting rate is known, percentages of
+     * the heart-rate reserve (Karvonen) instead of plain percentages of max.
+     */
+    data class Personal(val maxHr: Int, val restingHr: Int?) {
+        fun zoneFor(bpm: Int): Zone {
+            val rest = restingHr?.takeIf { it in 35 until maxHr - 20 }
+            val pct = if (rest != null) {
+                ((bpm - rest) * 100) / (maxHr - rest)
+            } else {
+                (bpm * 100) / maxHr
+            }
+            return zoneForPercent(pct)
+        }
+
+        companion object {
+            const val DEFAULT_AGE = 30
+
+            fun from(age: Int?, restingHr: Double?): Personal {
+                val a = (age ?: DEFAULT_AGE).coerceIn(10, 100)
+                return Personal(
+                    maxHr = (208 - 0.7 * a).toInt(),
+                    restingHr = restingHr?.toInt(),
+                )
+            }
         }
     }
 

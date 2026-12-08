@@ -1960,6 +1960,20 @@ fun WearableSettingsScreen(
     var keepConnected by remember {
         mutableStateOf(com.pulseloop.service.KeepConnectedService.isEnabled(context))
     }
+    var voiceEnabled by remember {
+        mutableStateOf(com.pulseloop.service.WorkoutVoiceCoach.isEnabled(context))
+    }
+    var missedAlerts by remember {
+        mutableStateOf(com.pulseloop.service.MissedReadingsWorker.isEnabled(context))
+    }
+    val spo2Prefs = remember { com.pulseloop.settings.ScheduledSpo2Prefs(context) }
+    var nightSpo2 by remember { mutableStateOf(spo2Prefs.enabled && spo2Prefs.nightOnly) }
+    var tally by remember { mutableStateOf<com.pulseloop.service.ReadingsTally?>(null) }
+    LaunchedEffect(Unit) {
+        tally = withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.pulseloop.service.ReadingsTally.today(db)
+        }
+    }
 
     SettingsSubScreen(title = "Wearable", onBack = onBack) {
         Card(Modifier.fillMaxWidth()) {
@@ -1985,6 +1999,50 @@ fun WearableSettingsScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Mejoras del anillo", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.height(8.dp))
+
+                ForkSwitchRow(
+                    title = "Avisos por voz al entrenar",
+                    body = "Cada 5 minutos y cada kilómetro dice el tiempo, el pulso y la zona.",
+                    checked = voiceEnabled,
+                ) {
+                    voiceEnabled = it
+                    com.pulseloop.service.WorkoutVoiceCoach.setEnabled(context, it)
+                }
+
+                ForkSwitchRow(
+                    title = "Aviso de mediciones perdidas",
+                    body = tally?.let { t ->
+                        if (t.expected > 0) "Hoy: ${t.received} de ${t.expected} mediciones automáticas guardadas. " +
+                            "Te avisa si el anillo se salta más de la mitad."
+                        else "Te avisa si el anillo se salta más de la mitad de las mediciones del día."
+                    } ?: "Te avisa si el anillo se salta más de la mitad de las mediciones del día.",
+                    checked = missedAlerts,
+                ) {
+                    missedAlerts = it
+                    com.pulseloop.service.MissedReadingsWorker.setEnabled(context, it)
+                }
+
+                ForkSwitchRow(
+                    title = "Oxígeno real por la noche",
+                    body = "Pide al anillo una medición real de oxígeno cada hora entre las 0:00 y las 7:00, " +
+                        "cuando la mano está quieta. De día no mide, para ahorrar batería.",
+                    checked = nightSpo2,
+                ) { on ->
+                    nightSpo2 = on
+                    spo2Prefs.nightOnly = on
+                    spo2Prefs.enabled = on
+                    if (on) spo2Prefs.intervalMinutes = 60
+                    scope.launch {
+                        com.pulseloop.service.ScheduledSpo2Worker.reschedule(context.applicationContext)
+                    }
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -3614,5 +3672,21 @@ private fun BatteryRuntimeEstimate(samples: List<VitalSample>) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+    }
+}
+
+/** One on/off option with a short explanation underneath (fork settings in Wearable). */
+@Composable
+private fun ForkSwitchRow(title: String, body: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

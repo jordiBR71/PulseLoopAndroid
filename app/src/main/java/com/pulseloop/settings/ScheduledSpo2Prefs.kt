@@ -38,6 +38,12 @@ class ScheduledSpo2Prefs internal constructor(private val prefs: android.content
      * Whether to hide estimated hourly SpO₂ (computed by the ring from heart rate) and only
      * display real spot measurements. Defaults to true.
      */
+    /** Measure only between [NIGHT_START_HOUR] and [NIGHT_END_HOUR]: still hands read far better,
+     *  and the ring's battery is spared during the day. */
+    var nightOnly: Boolean
+        get() = prefs.getBoolean(KEY_NIGHT_ONLY, false)
+        set(value) { prefs.edit().putBoolean(KEY_NIGHT_ONLY, value).apply() }
+
     var hideEstimated: Boolean
         get() = prefs.getBoolean(KEY_HIDE_ESTIMATED, true)
         set(value) { prefs.edit().putBoolean(KEY_HIDE_ESTIMATED, value).apply() }
@@ -47,6 +53,12 @@ class ScheduledSpo2Prefs internal constructor(private val prefs: android.content
         private const val KEY_ENABLED = "enabled"
         private const val KEY_INTERVAL_MINUTES = "interval_minutes"
         private const val KEY_HIDE_ESTIMATED = "hide_estimated"
+        private const val KEY_NIGHT_ONLY = "night_only"
+
+        const val NIGHT_START_HOUR = 0
+        const val NIGHT_END_HOUR = 7
+
+        fun isNightHour(hour: Int): Boolean = hour in NIGHT_START_HOUR until NIGHT_END_HOUR
 
         /** Options are 60/120/180; 60 is what the app ran at before a choice existed. */
         const val DEFAULT_INTERVAL_MINUTES = 60

@@ -11,4 +11,6 @@
     <string name="widget_metric_description">A Today tile of your choice — activity, sleep, heart rate, and more.</string>
     <string name="widget_dual_label">Two Metric Tiles</string>
     <string name="widget_dual_description">Two Today tiles side by side, each configurable.</string>
+    <string name="widget_ring_label">Anillo</string>
+    <string name="widget_ring_description">Pasos de hoy, último pulso y batería del anillo.</string>
 </resources>

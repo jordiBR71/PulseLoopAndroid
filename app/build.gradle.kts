@@ -83,6 +83,15 @@ android {
             keyAlias = credential("RELEASE_KEY_ALIAS", "releaseKeyAlias") ?: "pulseloop"
             keyPassword = credential("RELEASE_KEY_PASSWORD", "releaseKeyPassword")
         }
+        // Fork: one fixed debug key, committed on purpose. CI runners generate a fresh debug key
+        // per run, so every build used to need an uninstall (and lost the app's data) to install.
+        // It signs debug builds only; the standard public debug passwords are not a secret.
+        create("forkDebug") {
+            storeFile = file("fork-debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
     }
 
     buildTypes {
@@ -106,6 +115,7 @@ android {
             // app's data, since the two are signed with different keys.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("forkDebug")
         }
     }
 

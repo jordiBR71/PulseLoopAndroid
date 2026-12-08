@@ -43,6 +43,10 @@ class LiveWorkoutManager(
     private val scope = CoroutineScope(Dispatchers.Main + SupervisorJob())
     private var tickJob: Job? = null
 
+    /** Zones fitted to the user's age and resting rate, loaded when a workout starts. */
+    private var zones = HeartRateZones.Personal.from(null, null)
+    private val voice = WorkoutVoiceCoach(context)
+
     // Foreground service intent for start/stop
     private val serviceIntent = Intent(context, WorkoutForegroundService::class.java)
 
@@ -77,6 +81,9 @@ class LiveWorkoutManager(
         )
         db.activitySessionDao().upsert(session)
 
+        val profile = db.userProfileDao().get()
+        zones = HeartRateZones.Personal.from(profile?.age, profile?.hrRestingBaseline)
+        voice.start()
         coordinator.startWorkoutHeartRate(type)
         if (useGps) gps.start(session.id, type)
         polling.start(session.id)
@@ -162,6 +169,7 @@ class LiveWorkoutManager(
         db.activitySessionDao().upsert(summarized)
         ActivityRollup.credit(db, summarized)
         coordinator.stopWorkoutHeartRate()
+        voice.finish(summarized)
         finishForegroundService(summarized)
         _state.value = WorkoutState(finishedSessionId = summarized.id)
         uploadToStravaIfConnected()
@@ -194,6 +202,7 @@ class LiveWorkoutManager(
             statusRaw = "cancelled", endedAt = System.currentTimeMillis(), updatedAt = System.currentTimeMillis()
         ))
         coordinator.stopWorkoutHeartRate()
+        voice.stop()
         _state.value = WorkoutState()
     }
 
@@ -211,7 +220,7 @@ class LiveWorkoutManager(
                 val elapsed = maxOf(0, ((now - session.startedAt) / 1000.0 - session.totalPauseSeconds).toInt())
                 val distance = gps.state.value.totalDistance
                 val hr = coordinator.latestHRValue
-                val zone = hr?.let { HeartRateZones.zoneFor(it) } ?: HeartRateZones.Zone.REST
+                val zone = hr?.let { zones.zoneFor(it) } ?: HeartRateZones.Zone.REST
 
                 _state.value = _state.value.copy(
                     elapsedSeconds = elapsed,
@@ -219,6 +228,7 @@ class LiveWorkoutManager(
                     latestHeartRate = hr,
                     hrZone = zone,
                 )
+                voice.onTick(elapsed, distance, hr, zone)
 
                 if (elapsed % 5 == 0) refreshNotification()
                 delay(1000)
